@@ -35,6 +35,31 @@ Compare totals with official stats typed into a JSON file such as `{"Red": {"thr
 uv run cageside bench out/fight/strikes.json official.json
 ```
 
+## Label And Score
+
+Mark every strike in a clip by hand, at the moment of full reach:
+
+```bash
+uv run cageside label data/tune/round1.mp4
+```
+
+Click the window so it receives keys. Each strike takes four keys, in any order. The first one pauses the video, and the strike is saved at the frame on screen when the fourth is pressed.
+
+| Choice | Keys |
+| --- | --- |
+| Fighter | `1` `2`, named in `cageside.toml` |
+| Type | `P` punch, `K` kick |
+| Outcome | `L` landed, `X` blocked, `M` missed |
+| Target | `H` head, `B` body, `G` leg |
+
+The panel lists the playback keys. Labels are saved after every change to `round1.labels.json` beside the video, and reopening the clip continues from the last one. Label the whole clip, because an unlabelled strike counts as a false alarm.
+
+```bash
+uv run cageside score out/round1/strikes.json data/tune/round1.labels.json
+```
+
+A detected strike matches a label from the same fighter within 0.25 seconds, and each label is used once. The report gives precision, recall and F1 for thrown and landed strikes, the error in each fighter's totals, and every mistake with its time.
+
 ## Settings
 
 `cageside.toml` in the current folder is loaded automatically. `--config` picks another file. Set each fighter's name and shorts colour, and set `shirt_check = false` if they wear shirts.
@@ -50,8 +75,11 @@ uv run cageside bench out/fight/strikes.json official.json
 | `cagemap.py` | Cage positions |
 | `render.py` | Overlay video |
 | `bench.py` | Compares totals with typed-in official stats |
+| `labeller.py`, `label_window.py` | Labelling keys and window |
+| `labels.py` | The label file |
+| `score.py` | Checks each strike against the labels |
 
-`cli.py`, `config.py`, `keypoints.py`, `results.py` and `video.py` support these.
+`cli.py`, `config.py`, `files.py`, `keypoints.py`, `results.py` and `video.py` support these.
 
 ## Known Limits
 

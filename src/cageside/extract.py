@@ -1,8 +1,6 @@
 """The pose pass: people, joints and region colours per frame, cached in tracks.npz."""
 
 import json
-import os
-import tempfile
 import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass, fields
@@ -12,6 +10,7 @@ import numpy as np
 
 from cageside.appearance import Region, sample_regions
 from cageside.config import PoseSettings, Window
+from cageside.files import replacing
 from cageside.keypoints import KEYPOINT_COUNT
 from cageside.video import VideoError, read_frames, read_info
 
@@ -137,12 +136,9 @@ def load_cache(path: Path, key: str) -> Tracks | None:
 
 
 def save_cache(path: Path, key: str, tracks: Tracks) -> None:
-    """Write to a temporary file first, so an interrupted run never leaves half a cache."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     arrays = {field.name: getattr(tracks, field.name) for field in fields(Tracks)}
-    with tempfile.NamedTemporaryFile(dir=path.parent, suffix=".npz", delete=False) as file:
+    with replacing(path) as file:
         np.savez_compressed(file, key=np.array(key), **arrays)
-    os.replace(file.name, path)
 
 
 def load_or_extract(

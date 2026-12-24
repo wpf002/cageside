@@ -1,4 +1,4 @@
-"""Command line: cageside run and cageside bench."""
+"""Command line: cageside run, label, score and bench."""
 
 import argparse
 import sys
@@ -13,8 +13,11 @@ from cageside.cagemap import CageSummary, draw_cage_map, floor_positions, summar
 from cageside.config import Config, PoseSettings, Window, find_config, load_config
 from cageside.extract import Detector, load_or_extract, yolo_detector
 from cageside.identity import Fighters, IdentityError, identify_fighters
+from cageside.label_window import label_video
+from cageside.labels import load_labels
 from cageside.render import FIGHTER_BGR, render_overlay
 from cageside.results import Results, load_results, save_results
+from cageside.score import format_score, score_strikes
 from cageside.strikes import detect_strikes
 from cageside.video import VideoError
 
@@ -30,6 +33,13 @@ def main(
         if options.command == "bench":
             rows = compare(load_results(options.strikes), load_official(options.official))
             print(format_comparison(rows))
+        elif options.command == "score":
+            score = score_strikes(load_results(options.strikes), load_labels(options.labels))
+            print(format_score(score))
+        elif options.command == "label":
+            config = _load_config(options.config)
+            fighters = (config.fighter_a.name, config.fighter_b.name)
+            print(f"Saved to {label_video(options.video, fighters)}")
         else:
             run(options, make_detector)
     except (OSError, ValueError, RuntimeError, VideoError, IdentityError) as error:
@@ -52,6 +62,14 @@ def _parser() -> argparse.ArgumentParser:
     run_command.add_argument("--out", type=Path, default=DEFAULT_OUTPUT, help="output folder")
     run_command.add_argument("--no-overlay", action="store_true", help="skip the overlay video")
 
+    label_command = commands.add_parser("label", help="mark strikes by hand")
+    label_command.add_argument("video", type=Path)
+    label_command.add_argument("--config", type=Path, help="default: cageside.toml in this folder")
+
+    score_command = commands.add_parser("score", help="check each strike against hand labels")
+    score_command.add_argument("strikes", type=Path, help="strikes.json from cageside run")
+    score_command.add_argument("labels", type=Path, help="labels.json from cageside label")
+
     bench_command = commands.add_parser("bench", help="compare totals with official stats")
     bench_command.add_argument("strikes", type=Path, help="strikes.json from cageside run")
     bench_command.add_argument("official", type=Path, help="JSON: name, then thrown and landed")
@@ -59,9 +77,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def run(options: argparse.Namespace, make_detector: Callable[[PoseSettings], Detector]) -> None:
-    config_path = find_config(options.config, Path.cwd())
-    print(f"Config: {config_path or 'built-in defaults'}")
-    config = _with_overrides(load_config(config_path), options)
+    config = _with_overrides(_load_config(options.config), options)
 
     folder = options.out / options.video.stem
     tracks = load_or_extract(
@@ -85,6 +101,12 @@ def run(options: argparse.Namespace, make_detector: Callable[[PoseSettings], Det
         lost = results.lost_share[name]
         print(f"{name}: {totals.landed} landed of {totals.thrown} thrown, lost {lost:.0%}")
     print(f"Saved to {folder}")
+
+
+def _load_config(explicit: Path | None) -> Config:
+    path = find_config(explicit, Path.cwd())
+    print(f"Config: {path or 'built-in defaults'}")
+    return load_config(path)
 
 
 def _with_overrides(config: Config, options: argparse.Namespace) -> Config:

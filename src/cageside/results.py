@@ -1,11 +1,13 @@
 """The strikes.json file: what the tool found, and the totals drawn from it."""
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from cageside.cagemap import CageSummary
+from cageside.labels import Label
 from cageside.strikes import Outcome, Strike
 
 
@@ -35,7 +37,7 @@ class Results(BaseModel):
         return {name: count(self.strikes, name) for name in self.fighters}
 
 
-def count(strikes: list[Strike], fighter: str) -> Totals:
+def count(strikes: Sequence[Strike | Label], fighter: str) -> Totals:
     own = [strike for strike in strikes if strike.fighter == fighter]
     landed = sum(strike.outcome is Outcome.LANDED for strike in own)
     return Totals(thrown=len(own), landed=landed)
