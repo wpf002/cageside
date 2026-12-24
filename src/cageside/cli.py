@@ -1,24 +1,23 @@
-"""Command line: cageside run, label, score and bench."""
+"""Command line: cageside run, label, score, measure and bench."""
 
 import argparse
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
-import cv2
 from pydantic import ValidationError
 
 from cageside.bench import compare, format_comparison, load_official
-from cageside.cagemap import CageSummary, draw_cage_map, floor_positions, summarise
 from cageside.config import Config, PoseSettings, Window, find_config, load_config
-from cageside.extract import Detector, load_or_extract, yolo_detector
-from cageside.identity import Fighters, IdentityError, identify_fighters
+from cageside.extract import Detector, yolo_detector
+from cageside.files import replacing
+from cageside.identity import IdentityError
 from cageside.label_window import label_video
 from cageside.labels import load_labels
-from cageside.render import FIGHTER_BGR, render_overlay
-from cageside.results import Results, load_results, save_results
+from cageside.measure import find_clips, format_report, measure_clip
+from cageside.pipeline import process_video
+from cageside.results import load_results
 from cageside.score import format_score, score_strikes
-from cageside.strikes import detect_strikes
 from cageside.video import VideoError
 
 DEFAULT_OUTPUT = Path("out")
@@ -36,6 +35,8 @@ def main(
         elif options.command == "score":
             score = score_strikes(load_results(options.strikes), load_labels(options.labels))
             print(format_score(score))
+        elif options.command == "measure":
+            measure(options, make_detector)
         elif options.command == "label":
             config = _load_config(options.config)
             fighters = (config.fighter_a.name, config.fighter_b.name)
@@ -70,6 +71,12 @@ def _parser() -> argparse.ArgumentParser:
     score_command.add_argument("strikes", type=Path, help="strikes.json from cageside run")
     score_command.add_argument("labels", type=Path, help="labels.json from cageside label")
 
+    measure_command = commands.add_parser("measure", help="run and score folders of labelled clips")
+    measure_command.add_argument("folders", type=Path, nargs="+", help="such as data/tune")
+    measure_command.add_argument("--config", type=Path, help="for clips with no .toml of their own")
+    measure_command.add_argument("--report", type=Path, help="also save the tables to this file")
+    measure_command.add_argument("--out", type=Path, default=DEFAULT_OUTPUT, help="output folder")
+
     bench_command = commands.add_parser("bench", help="compare totals with official stats")
     bench_command.add_argument("strikes", type=Path, help="strikes.json from cageside run")
     bench_command.add_argument("official", type=Path, help="JSON: name, then thrown and landed")
@@ -78,29 +85,30 @@ def _parser() -> argparse.ArgumentParser:
 
 def run(options: argparse.Namespace, make_detector: Callable[[PoseSettings], Detector]) -> None:
     config = _with_overrides(_load_config(options.config), options)
-
     folder = options.out / options.video.stem
-    tracks = load_or_extract(
-        options.video, config.window, config.pose, folder / "tracks.npz", make_detector
+    results = process_video(
+        options.video, config, folder, make_detector, overlay=not options.no_overlay
     )
-    fighters = identify_fighters(tracks, config)
-    strikes = detect_strikes(fighters, config.strikes)
-    results = Results(
-        video=options.video.name,
-        start=float(tracks.times[0]),
-        end=float(tracks.times[-1]),
-        fighters=fighters.names,
-        lost_share=dict(zip(fighters.names, fighters.lost_share, strict=True)),
-        strikes=strikes,
-        cage=_map_cage(fighters, config, folder),
-    )
-    save_results(folder / "strikes.json", results)
-    if not options.no_overlay:
-        render_overlay(options.video, config.window, fighters, strikes, folder / "overlay.mp4")
     for name, totals in results.totals.items():
         lost = results.lost_share[name]
         print(f"{name}: {totals.landed} landed of {totals.thrown} thrown, lost {lost:.0%}")
     print(f"Saved to {folder}")
+
+
+def measure(options: argparse.Namespace, make_detector: Callable[[PoseSettings], Detector]) -> None:
+    default = _load_config(options.config)
+    clips = {folder: find_clips(folder, default) for folder in options.folders}
+    measured = {
+        folder.name: [
+            measure_clip(clip, options.out / folder.name, make_detector) for clip in found
+        ]
+        for folder, found in clips.items()
+    }
+    report = format_report(measured)
+    print(report)
+    if options.report is not None:
+        with replacing(options.report) as file:
+            file.write(report.encode())
 
 
 def _load_config(explicit: Path | None) -> Config:
@@ -123,19 +131,6 @@ def _with_overrides(config: Config, options: argparse.Namespace) -> Config:
 
 def _given(values: dict[str, object]) -> dict[str, object]:
     return {name: value for name, value in values.items() if value is not None}
-
-
-def _map_cage(fighters: Fighters, config: Config, folder: Path) -> dict[str, CageSummary] | None:
-    if config.cage is None:
-        return None
-    positions = floor_positions(fighters, config.cage)
-    picture = folder / "cage-map.png"
-    if not cv2.imwrite(str(picture), draw_cage_map(positions, FIGHTER_BGR, config.cage)):
-        raise VideoError(f"Cannot write image: {picture}")
-    return {
-        name: summarise(path, fighters.times, config.cage)
-        for name, path in zip(fighters.names, positions, strict=True)
-    }
 
 
 def _describe(error: Exception) -> str:

@@ -60,6 +60,18 @@ uv run cageside score out/round1/strikes.json data/tune/round1.labels.json
 
 A detected strike matches a label from the same fighter within 0.25 seconds, and each label is used once. The report gives precision, recall and F1 for thrown and landed strikes, the error in each fighter's totals, and every mistake with its time.
 
+## Measure A Folder
+
+Run and score every labelled clip in one or more folders, and save the tables:
+
+```bash
+uv run cageside measure data/tune data/test --report docs/accuracy.md
+```
+
+`--report` replaces the file. Leave it off to only print the tables. Results for each clip go to `out/<folder>/<clip>/`.
+
+Fighters differ from clip to clip, so put a config beside each video with the same name, such as `data/tune/round1.toml`. Pass it with `--config` when labelling that clip.
+
 ## Settings
 
 `cageside.toml` in the current folder is loaded automatically. `--config` picks another file. Set each fighter's name and shorts colour, and set `shirt_check = false` if they wear shirts.
@@ -78,8 +90,9 @@ A detected strike matches a label from the same fighter within 0.25 seconds, and
 | `labeller.py`, `label_window.py` | Labelling keys and window |
 | `labels.py` | The label file |
 | `score.py` | Checks each strike against the labels |
+| `measure.py` | Runs and scores folders of clips |
 
-`cli.py`, `config.py`, `files.py`, `keypoints.py`, `results.py` and `video.py` support these.
+`cli.py`, `config.py`, `files.py`, `keypoints.py`, `pipeline.py`, `results.py` and `video.py` support these.
 
 ## Known Limits
 

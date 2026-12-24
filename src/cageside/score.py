@@ -63,6 +63,23 @@ class Score:
     def landed_errors(self) -> list[tuple[Strike, Label]]:
         return [pair for pair in self.pairs if _landed(pair[0]) != _landed(pair[1])]
 
+    @property
+    def wrong_fighter(self) -> int:
+        """Strikes credited to one fighter that were labelled as the other's.
+
+        Each one is a false alarm and a miss at the same moment, and points to swapped identities.
+        """
+        names = {strike.fighter for strike in self.false_alarms}
+        return sum(
+            len(
+                match_times(
+                    [strike.time for strike in self.false_alarms if strike.fighter == name],
+                    [label.time for label in self.misses if label.fighter != name],
+                )
+            )
+            for name in names
+        )
+
 
 def score_strikes(results: Results, labels: LabelFile) -> Score:
     """Pair strikes with labels. Labels outside the processed part of the video are left out."""
@@ -122,8 +139,8 @@ def format_score(score: Score) -> str:
     lines = ["Strikes  Precision  Recall    F1"]
     for name, accuracy in (("Thrown", score.thrown), ("Landed", score.landed)):
         lines.append(
-            f"{name:<7}  {_share(accuracy.precision):>9}  {_share(accuracy.recall):>6}  "
-            f"{_share(accuracy.f1):>4}"
+            f"{name:<7}  {share(accuracy.precision):>9}  {share(accuracy.recall):>6}  "
+            f"{share(accuracy.f1):>4}"
         )
     lines += ["", format_comparison(score.totals, "Labelled")]
     lines += ["", f"Misses  {len(score.misses)}", *map(describe, score.misses)]
@@ -137,7 +154,7 @@ def format_score(score: Score) -> str:
     return "\n".join(lines)
 
 
-def _share(value: float | None) -> str:
+def share(value: float | None) -> str:
     return "n/a" if value is None else f"{value:.2f}"
 
 
