@@ -1,0 +1,40 @@
+# Loaded automatically when cageside runs in this folder.
+
+# Drops the referee. Set to false if the fighters wear shirts.
+shirt_check = true
+
+[window]
+start = 0.0
+# end = 300.0
+
+[fighter_a]
+name = "Red"
+shorts = "red"
+
+[fighter_b]
+name = "Blue"
+shorts = "blue"
+
+[pose]
+model = "yolo11m-pose.pt"
+image_size = 960
+confidence = 0.25
+tracker = "bytetrack.yaml"
+# device = "mps"
+
+# Lengths are in torso lengths, speeds in torso lengths per second.
+[strikes]
+punch_min_speed = 4.0
+punch_min_travel = 0.5
+kick_min_speed = 3.0
+kick_min_travel = 0.6
+kick_min_lift = 0.25
+max_miss_distance = 1.0
+contact_margin = 0.08
+
+# Cage positions need a camera that doesn't move. Mark four floor points in the picture
+# (pixels) and give the same points in metres from the cage centre.
+# [cage]
+# image_points = [[420, 610], [1500, 610], [1760, 980], [160, 980]]
+# floor_points = [[-3, -3], [3, -3], [3, 3], [-3, 3]]
+# radius = 4.57

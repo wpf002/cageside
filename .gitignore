@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+dist/
+.env*
+!.env.example
+data/
+out/
+*.pt
+*.npz
+.DS_Store

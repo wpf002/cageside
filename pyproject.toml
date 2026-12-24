@@ -1,0 +1,43 @@
+[project]
+name = "cageside"
+version = "0.1.0"
+description = "Counts strikes in single-camera fight footage."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "numpy==2.5.5",
+    "opencv-python==5.1.0.95",
+    "pydantic==2.14.4",
+]
+
+[project.scripts]
+cageside = "cageside.cli:main"
+
+[project.optional-dependencies]
+pose = [
+    "lap==0.5.14",
+    "ultralytics==8.4.255",
+]
+
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cageside"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF", "C90"]
+
+[dependency-groups]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.8",
+]
