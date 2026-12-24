@@ -16,6 +16,8 @@ KEPT_FRAMES = 90
 KEPT_WHILE_SEEKING = 30
 SEEK_DISTANCE = 60
 SEEK_MARGINS = (30, 120)
+# Share of the shortest gap between frames by which a seek may miss a known timestamp.
+SEEK_TOLERANCE_SHARE = 0.25
 
 
 class VideoError(Exception):
@@ -103,7 +105,8 @@ class FrameReader:
             self.times = np.array(list(_grab_times(capture, info.fps)))
         if len(self.times) == 0:
             raise VideoError(f"No frames in video: {path}")
-        self._tolerance = float(np.diff(self.times).min(initial=1 / info.fps)) / 4
+        shortest_gap = float(np.diff(self.times).min(initial=1 / info.fps))
+        self._tolerance = shortest_gap * SEEK_TOLERANCE_SHARE
         scale = min(1.0, fit[0] / info.width, fit[1] / info.height)
         self._size = (round(info.width * scale), round(info.height * scale))
         self._recent: OrderedDict[int, np.ndarray] = OrderedDict()
