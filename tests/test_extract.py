@@ -127,6 +127,31 @@ def test_empty_window_and_missing_video_are_errors(extraction, tmp_path):
         extraction.run(video=tmp_path / "missing.mp4")
 
 
+@pytest.mark.parametrize(
+    ("setting", "has_gpu", "expected"),
+    [(None, True, "mps"), (None, False, None), ("cpu", True, "cpu")],
+)
+def test_mac_gpu_is_used_unless_a_device_is_set(monkeypatch, setting, has_gpu, expected):
+    import torch
+    import ultralytics
+
+    used = []
+
+    class RecordingModel:
+        def __init__(self, *arguments, **options):
+            pass
+
+        def track(self, frame, device, **options):
+            used.append(device)
+            return [ultralytics.engine.results.Results(frame, path="", names={})]
+
+    monkeypatch.setattr(torch.backends.mps, "is_available", lambda: has_gpu)
+    monkeypatch.setattr(ultralytics, "YOLO", RecordingModel)
+    people = yolo_detector(PoseSettings(device=setting))(np.zeros((8, 8, 3), dtype=np.uint8))
+    assert used == [expected]
+    assert len(people.track_ids) == 0
+
+
 def test_real_pose_model_returns_the_expected_shapes(tmp_path):
     """Runs the real model code with untrained weights, so nothing is downloaded."""
     from ultralytics import YOLO

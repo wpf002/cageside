@@ -53,6 +53,7 @@ def yolo_detector(settings: PoseSettings) -> Detector:
         raise RuntimeError("The pose model is not installed. Run: uv sync --extra pose") from error
 
     model = YOLO(settings.model, task="pose")
+    device = settings.device or _mac_gpu()
 
     def detect(frame: np.ndarray) -> FrameDetections:
         result = model.track(
@@ -61,7 +62,7 @@ def yolo_detector(settings: PoseSettings) -> Detector:
             imgsz=settings.image_size,
             conf=settings.confidence,
             tracker=settings.tracker,
-            device=settings.device,
+            device=device,
             classes=[0],
             verbose=False,
         )[0].cpu()
@@ -74,6 +75,13 @@ def yolo_detector(settings: PoseSettings) -> Detector:
         )
 
     return detect
+
+
+def _mac_gpu() -> str | None:
+    """Name the Mac's GPU if it has one, because the model library only looks for NVIDIA's."""
+    import torch
+
+    return "mps" if torch.backends.mps.is_available() else None
 
 
 def no_detections() -> FrameDetections:

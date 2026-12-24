@@ -20,7 +20,8 @@ model = "yolo11m-pose.pt"
 image_size = 960
 confidence = 0.25
 tracker = "bytetrack.yaml"
-# device = "mps"
+# Uses the GPU when there is one. Set to "cpu" to avoid it.
+# device = "cpu"
 
 # Lengths are in torso lengths, speeds in torso lengths per second.
 [strikes]
