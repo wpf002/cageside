@@ -25,6 +25,8 @@ tracker = "bytetrack.yaml"
 
 # Lengths are in torso lengths, speeds in torso lengths per second.
 [strikes]
+# Set to true for boxing, to ignore kicks and strikes to the legs.
+boxing = false
 punch_min_speed = 4.0
 punch_min_travel = 0.5
 kick_min_speed = 3.0

@@ -74,7 +74,7 @@ Fighters differ from clip to clip, so put a config beside each video with the sa
 
 ## Settings
 
-`cageside.toml` in the current folder is loaded automatically. `--config` picks another file. Set each fighter's name and shorts colour, and set `shirt_check = false` if they wear shirts.
+`cageside.toml` in the current folder is loaded automatically. `--config` picks another file. Set each fighter's name and shorts colour, and set `shirt_check = false` if they wear shirts. For boxing, set `boxing = true` under `[strikes]` to ignore kicks and strikes to the legs.
 
 ## Code
 

@@ -5,6 +5,7 @@ from synthetic import (
     BODY_PUNCH,
     HEAD_KICK,
     LEFT_JAB,
+    LEG_PUNCH,
     LOW_KICK,
     RIGHT_CROSS,
     Move,
@@ -15,6 +16,7 @@ from cageside.config import StrikeSettings
 from cageside.strikes import Kind, Outcome, Side, Target, detect_strikes
 
 RULES = StrikeSettings()
+BOXING_RULES = StrikeSettings(boxing=True)
 KICK_SECONDS = 0.3
 
 every_rate = pytest.mark.parametrize("fps", [29.97, 60.0])
@@ -78,6 +80,19 @@ def test_arm_swing_during_a_kick_is_not_a_punch():
     swing = Move(LEFT_JAB, 0.85)
     kick = Move(HEAD_KICK, 0.8, KICK_SECONDS, KICK_SECONDS)
     assert [strike.kind for strike in found(fight((swing, kick)))] == [Kind.KICK]
+
+
+def test_boxing_ignores_a_kick_but_keeps_the_punch_beside_it():
+    punch = Move(LEFT_JAB, 0.85)
+    kick = Move(HEAD_KICK, 0.8, KICK_SECONDS, KICK_SECONDS)
+    strikes = detect_strikes(fight((punch, kick)), BOXING_RULES)
+    assert [(strike.kind, strike.side) for strike in strikes] == [(Kind.PUNCH, Side.LEFT)]
+
+
+def test_boxing_ignores_a_punch_to_the_leg():
+    fighters = fight((Move(LEG_PUNCH, 0.8),))
+    assert [strike.target for strike in found(fighters)] == [Target.LEG]
+    assert detect_strikes(fighters, BOXING_RULES) == []
 
 
 @every_rate

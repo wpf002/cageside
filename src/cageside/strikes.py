@@ -135,7 +135,10 @@ def detect_strikes(fighters: Fighters, rules: StrikeSettings) -> list[Strike]:
 
 
 def _strokes(exchange: _Exchange, rules: StrikeSettings) -> list[Stroke]:
-    strokes = [stroke for limb in LIMBS for stroke in _limb_strokes(exchange, limb, rules)]
+    limbs = ARMS if rules.boxing else LIMBS
+    strokes = [stroke for limb in limbs for stroke in _limb_strokes(exchange, limb, rules)]
+    if rules.boxing:
+        return [stroke for stroke in strokes if stroke.strike.target is not Target.LEG]
     kicks = [stroke for stroke in strokes if stroke.strike.kind is Kind.KICK]
     # Arms swing for balance during a kick and would otherwise count as punches.
     return [

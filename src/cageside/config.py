@@ -76,6 +76,7 @@ class FighterSettings(Settings):
 class StrikeSettings(Settings):
     """Lengths are in torso lengths, speeds in torso lengths per second."""
 
+    boxing: bool = False
     punch_min_speed: float = Field(default=4.0, gt=0)
     punch_min_travel: float = Field(default=0.5, gt=0)
     kick_min_speed: float = Field(default=3.0, gt=0)

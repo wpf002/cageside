@@ -40,6 +40,7 @@ Pose = dict[Joint, tuple[float, float]]
 LEFT_JAB: Pose = {Joint.LEFT_ELBOW: (0.7, -1.15), Joint.LEFT_WRIST: (1.25, -1.35)}
 RIGHT_CROSS: Pose = {Joint.RIGHT_ELBOW: (0.55, -1.15), Joint.RIGHT_WRIST: (1.2, -1.35)}
 BODY_PUNCH: Pose = {Joint.RIGHT_ELBOW: (0.5, -0.75), Joint.RIGHT_WRIST: (1.2, -0.5)}
+LEG_PUNCH: Pose = {Joint.RIGHT_ELBOW: (0.5, -0.2), Joint.RIGHT_WRIST: (1.2, 0.4)}
 HEAD_KICK: Pose = {Joint.RIGHT_KNEE: (0.7, -0.6), Joint.RIGHT_ANKLE: (1.35, -1.3)}
 BODY_KICK: Pose = {Joint.RIGHT_KNEE: (0.75, -0.2), Joint.RIGHT_ANKLE: (1.45, -0.5)}
 LOW_KICK: Pose = {Joint.RIGHT_KNEE: (0.6, 0.6), Joint.RIGHT_ANKLE: (1.2, 1.1)}
