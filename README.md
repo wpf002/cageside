@@ -65,7 +65,7 @@ A detected strike matches a label from the same fighter within 0.25 seconds, and
 Run and score every labelled clip in one or more folders, and save the tables:
 
 ```bash
-uv run cageside measure data/tune data/test --report docs/accuracy.md
+uv run cageside measure data/tune data/test --report out/accuracy.md
 ```
 
 `--report` replaces the file. Leave it off to only print the tables. Results for each clip go to `out/<folder>/<clip>/`.
@@ -96,6 +96,7 @@ Fighters differ from clip to clip, so put a config beside each video with the sa
 
 ## Known Limits
 
+- Punch counts are below the accuracy target. Scores and the stop decision are in [docs/accuracy.md](docs/accuracy.md).
 - Knees, elbows, clinch work and ground strikes have no rules of their own.
 - One camera can't see depth, so a strike passing in front of the opponent can count as landed.
 - If the tracker swaps the two fighters within one track, the swap is found from their colours. Swaps
