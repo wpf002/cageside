@@ -75,7 +75,7 @@ def identify_fighters(tracks: Tracks, config: Config) -> Fighters:
         # Longest first in `joined`, so a short overlapping fragment never overwrites it.
         for tracklet in reversed(joined):
             keypoints[fighter, tracklet.frames] = tracks.keypoints[tracklet.rows]
-    if _anchors_are_swapped(anchors, config):
+    if _names_are_swapped(members, config):
         keypoints = keypoints[::-1].copy()
     return Fighters((config.fighter_a.name, config.fighter_b.name), keypoints, tracks.times)
 
@@ -172,13 +172,15 @@ def _excess_move(first: Tracklet, second: Tracklet, times: np.ndarray) -> float:
     return max(0.0, heights - FREE_MOVE_PER_SECOND * seconds)
 
 
-def _anchors_are_swapped(anchors: tuple[Tracklet, Tracklet], config: Config) -> bool:
-    """Match names by shorts colour, or put fighter_a on the left when no colours are set."""
-    first, second = anchors
+def _names_are_swapped(members: tuple[list[Tracklet], list[Tracklet]], config: Config) -> bool:
+    """Match names by shorts colour, or by who starts on the left when no colours are set."""
     a_rgb, b_rgb = config.fighter_a.shorts_rgb, config.fighter_b.shorts_rgb
     if a_rgb is None or b_rgb is None:
-        _, i, j = np.intersect1d(first.frames, second.frames, return_indices=True)
-        return bool(first.centres[i[0], 0] > second.centres[j[0], 0])
+        first_x, second_x = (_horizontal_positions(joined) for joined in members)
+        start = min(first_x.keys() & second_x.keys())
+        return first_x[start] > second_x[start]
+
+    first, second = members[0][0], members[1][0]
 
     def mismatch(tracklet: Tracklet, rgb: tuple[int, int, int]) -> float:
         wanted = colour_features(np.array([rgb]))
@@ -188,3 +190,12 @@ def _anchors_are_swapped(anchors: tuple[Tracklet, Tracklet], config: Config) -> 
     kept = mismatch(first, a_rgb) + mismatch(second, b_rgb)
     swapped = mismatch(first, b_rgb) + mismatch(second, a_rgb)
     return swapped < kept
+
+
+def _horizontal_positions(joined: list[Tracklet]) -> dict[int, float]:
+    """Return the fighter's x position in each frame, preferring the longest tracklet."""
+    return {
+        int(frame): float(x)
+        for tracklet in reversed(joined)
+        for frame, x in zip(tracklet.frames, tracklet.centres[:, 0], strict=True)
+    }

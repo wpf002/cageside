@@ -103,6 +103,16 @@ def test_without_colours_fighter_a_is_on_the_left():
     assert (hips_x(fighters, 0) < hips_x(fighters, 1)).all()
 
 
+def test_starting_side_decides_names_when_tracks_break_before_the_fighters_cross():
+    starts_left = Person(1, RED, lambda time: (400 + 50 * time, 1))
+    starts_right = Person(2, BLUE, lambda time: (580 - 50 * time, -1))
+    tracks = scene(
+        [starts_left, starts_right.renamed(2, 0.0, 1.5), starts_right.renamed(7, 1.9, 4.0)]
+    )
+    fighters = identify_fighters(tracks, Config())
+    np.testing.assert_allclose(hips_x(fighters, 0), expected_x(starts_left, tracks.times), atol=0.5)
+
+
 def test_shorts_decide_names_even_when_red_is_on_the_right():
     right_red = Person(1, RED, lambda time: (600, -1))
     left_blue = Person(2, BLUE, lambda time: (420, 1))
