@@ -98,7 +98,9 @@ Fighters differ from clip to clip, so put a config beside each video with the sa
 
 - Knees, elbows, clinch work and ground strikes have no rules of their own.
 - One camera can't see depth, so a strike passing in front of the opponent can count as landed.
-- If the tracker swaps the two fighters within one unbroken track, the swap isn't corrected.
+- If the tracker swaps the two fighters within one track, the swap is found from their colours. Swaps
+  shorter than a second, or between fighters dressed alike, aren't corrected. Gloves held over a
+  shirt can cause a brief wrong name.
 - Shirt and skin of nearly the same colour can't be separated by colour. That person is kept unless the two fighters stay closer to each other.
 - Cage positions need a camera that doesn't move.
 

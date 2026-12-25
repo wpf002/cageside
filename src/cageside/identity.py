@@ -1,6 +1,6 @@
 """Decides which body is which fighter."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import combinations
 
 import numpy as np
@@ -15,7 +15,7 @@ from cageside.appearance import (
 )
 from cageside.config import Config
 from cageside.extract import Tracks
-from cageside.keypoints import KEYPOINT_COUNT
+from cageside.keypoints import KEYPOINT_COUNT, median_ignoring_gaps
 
 FIGHTER_COUNT = 2
 
@@ -28,6 +28,13 @@ MOVE_COST = 0.3
 FREE_MOVE_PER_SECOND = 1.0
 UNKNOWN_COLOUR_COST = 0.3
 
+# A tracker can move from one fighter to the other when they cross, and the colours change with it.
+MIN_COLOUR_CHANGE = 0.6
+COLOUR_STEP_SECONDS = 0.2
+# Keeps a frame that falls exactly on a step from rounding down into the one before.
+TIME_ROUNDING = 1e-6
+MIN_PIECE_STEPS = 5
+
 
 class IdentityError(Exception):
     """Two fighters could not be found."""
@@ -35,7 +42,10 @@ class IdentityError(Exception):
 
 @dataclass(frozen=True)
 class Tracklet:
-    """One unbroken tracker identity. A fighter is usually several of these."""
+    """One person followed without a break. A fighter is usually several of these.
+
+    Pieces split from the same tracker identity share its `track_id`.
+    """
 
     track_id: int
     rows: np.ndarray
@@ -83,21 +93,52 @@ def identify_fighters(tracks: Tracks, config: Config) -> Fighters:
 def _tracklets(tracks: Tracks, shirt_check: bool) -> list[Tracklet]:
     tracklets = []
     for track_id in np.unique(tracks.track_ids):
-        rows = np.flatnonzero(tracks.track_ids == track_id)
-        boxes = tracks.boxes[rows]
-        colours = tracks.region_colours[rows]
-        tracklets.append(
-            Tracklet(
-                track_id=int(track_id),
-                rows=rows,
-                frames=tracks.frame_of[rows],
-                centres=(boxes[:, :2] + boxes[:, 2:]) / 2,
-                heights=np.maximum(boxes[:, 3] - boxes[:, 1], 1.0),
-                verdict=shirt_verdict(colours) if shirt_check else ShirtVerdict.BARE,
-                colours=signature(colours),
+        track_rows = np.flatnonzero(tracks.track_ids == track_id)
+        for rows in _split_where_colours_change(track_rows, tracks):
+            boxes = tracks.boxes[rows]
+            colours = tracks.region_colours[rows]
+            tracklets.append(
+                Tracklet(
+                    track_id=int(track_id),
+                    rows=rows,
+                    frames=tracks.frame_of[rows],
+                    centres=(boxes[:, :2] + boxes[:, 2:]) / 2,
+                    heights=np.maximum(boxes[:, 3] - boxes[:, 1], 1.0),
+                    verdict=shirt_verdict(colours) if shirt_check else ShirtVerdict.BARE,
+                    colours=signature(colours),
+                )
             )
-        )
     return tracklets
+
+
+def _split_where_colours_change(rows: np.ndarray, tracks: Tracks) -> list[np.ndarray]:
+    """Cut one track's rows wherever it moves to a differently coloured person and stays there."""
+    times = tracks.times[tracks.frame_of[rows]]
+    elapsed_steps = np.floor((times - times[0]) / COLOUR_STEP_SECONDS + TIME_ROUNDING)
+    steps = np.unique(elapsed_steps, return_index=True)[1]
+    colours = np.array(
+        [signature(part) for part in np.split(tracks.region_colours[rows], steps)[1:]]
+    )
+    return np.split(rows, steps[_colour_changes(colours)])
+
+
+def _colour_changes(colours: np.ndarray) -> list[int]:
+    """Return the steps at which the colours settle on something new, in order."""
+    candidates = range(MIN_PIECE_STEPS, len(colours) - MIN_PIECE_STEPS + 1)
+    if not candidates:
+        return []
+    change = min(candidates, key=lambda at: _spread(colours[:at]) + _spread(colours[at:]))
+    before, after = colours[:change], colours[change:]
+    distance = signature_distance(
+        median_ignoring_gaps(before, axis=0), median_ignoring_gaps(after, axis=0)
+    )
+    if np.isnan(distance) or distance < MIN_COLOUR_CHANGE:
+        return []
+    return [*_colour_changes(before), change, *(change + at for at in _colour_changes(after))]
+
+
+def _spread(colours: np.ndarray) -> float:
+    return float(np.nansum(np.abs(colours - median_ignoring_gaps(colours, axis=0))))
 
 
 def _full_size(tracklets: list[Tracklet]) -> list[Tracklet]:
@@ -143,24 +184,60 @@ def _join_fragments(
 ) -> tuple[list[Tracklet], list[Tracklet]]:
     """Give the remaining tracklets to whichever fighter they match, or to nobody."""
     members = ([anchors[0]], [anchors[1]])
-    anchor_ids = {anchor.track_id for anchor in anchors}
-    rest = [tracklet for tracklet in tracklets if tracklet.track_id not in anchor_ids]
+    rest = [t for t in tracklets if all(t is not anchor for anchor in anchors)]
+    unmatched = []
     for tracklet in sorted(rest, key=lambda t: len(t.frames), reverse=True):
         costs = [_join_cost(tracklet, joined, tracks.times) for joined in members]
         cheapest = int(np.argmin(costs))
         if costs[cheapest] <= MAX_JOIN_COST:
             members[cheapest].append(tracklet)
+        else:
+            unmatched.append(tracklet)
+    for tracklet in unmatched:
+        _rejoin_own_track(tracklet, members)
     return members
 
 
+def _rejoin_own_track(tracklet: Tracklet, members: tuple[list[Tracklet], list[Tracklet]]) -> None:
+    """Give a leftover piece of a fighter's track to whichever fighter is missing at the time.
+
+    Gloves over a shirt can hide where the track changed fighter, or make one fighter look like
+    two people. When both are missing, the piece stays with the fighter its track belongs to.
+    """
+    owners = [any(m.track_id == tracklet.track_id for m in joined) for joined in members]
+    if not any(owners):
+        return
+    owner = owners.index(True)
+    missing = [~_taken(tracklet, joined) for joined in members]
+    for fighter, joined in enumerate(members):
+        other_present = ~missing[1 - fighter]
+        wanted = missing[fighter] & (other_present | (fighter == owner))
+        if wanted.mean() > MAX_OVERLAP:
+            joined.append(_part(tracklet, wanted))
+
+
+def _part(tracklet: Tracklet, wanted: np.ndarray) -> Tracklet:
+    return replace(
+        tracklet,
+        rows=tracklet.rows[wanted],
+        frames=tracklet.frames[wanted],
+        centres=tracklet.centres[wanted],
+        heights=tracklet.heights[wanted],
+    )
+
+
 def _join_cost(tracklet: Tracklet, joined: list[Tracklet], times: np.ndarray) -> float:
-    taken = np.concatenate([member.frames for member in joined])
-    if np.isin(tracklet.frames, taken).mean() > MAX_OVERLAP:
+    if _taken(tracklet, joined).mean() > MAX_OVERLAP:
         return float("inf")
     colour = signature_distance(tracklet.colours, joined[0].colours)
     if np.isnan(colour):
         colour = UNKNOWN_COLOUR_COST
     return colour + MOVE_COST * min(_excess_move(tracklet, member, times) for member in joined)
+
+
+def _taken(tracklet: Tracklet, joined: list[Tracklet]) -> np.ndarray:
+    """Mark the tracklet's frames in which the fighter has already been found."""
+    return np.isin(tracklet.frames, np.concatenate([member.frames for member in joined]))
 
 
 def _excess_move(first: Tracklet, second: Tracklet, times: np.ndarray) -> float:

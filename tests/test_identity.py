@@ -84,6 +84,29 @@ def test_both_fighters_changing_track_numbers_are_not_swapped():
     )
 
 
+def test_track_that_moves_to_the_other_fighter_is_split():
+    people = [
+        red.renamed(1, 0.0, 2.0),
+        blue.renamed(2, 0.0, 2.0),
+        blue.renamed(1, 2.0, 4.0),
+        red.renamed(9, 2.0, 4.0),
+    ]
+    tracks = scene(people)
+    fighters = identify_fighters(tracks, CONFIG)
+    assert fighters.lost_share == (0.0, 0.0)
+    np.testing.assert_allclose(hips_x(fighters, 0), expected_x(red, tracks.times), atol=0.5)
+    np.testing.assert_allclose(hips_x(fighters, 1), expected_x(blue, tracks.times), atol=0.5)
+
+
+def test_fighter_whose_colours_are_covered_for_a_while_is_kept():
+    covered = Person(2, Look(LIGHT_SKIN, shorts=(200, 30, 35)), blue.place)
+    people = [red, blue.renamed(2, 0.0, 2.5), covered.renamed(2, 2.5, 4.0)]
+    tracks = scene(people)
+    fighters = identify_fighters(tracks, CONFIG)
+    assert fighters.lost_share == (0.0, 0.0)
+    np.testing.assert_allclose(hips_x(fighters, 1), expected_x(blue, tracks.times), atol=0.5)
+
+
 def test_uncertain_referee_does_not_fill_in_for_a_lost_fighter():
     look = Look(DARK_SKIN, shorts=(20, 20, 20), shirt=(22, 22, 24), long_sleeves=True)
     people = [red, blue.renamed(2, 0.0, 2.0), circling_referee(look).renamed(3, 2.0, 4.0)]
